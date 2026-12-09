@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/models/transaction_type.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../shared/widgets/empty_state.dart';
@@ -8,6 +9,7 @@ import '../../../shared/widgets/error_state.dart';
 import '../../../shared/widgets/loading_state.dart';
 import '../../../shared/widgets/month_selector.dart';
 import '../../../shared/widgets/transaction_tile.dart';
+import '../../categories/viewmodels/category_view_model.dart';
 import '../models/transaction.dart';
 import '../viewmodels/transaction_view_model.dart';
 import 'transaction_form_page.dart';
@@ -31,6 +33,7 @@ class _TransactionListPageState extends State<TransactionListPage> {
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<TransactionViewModel>();
+    final categoryViewModel = context.watch<CategoryViewModel>();
     final visibleTransactions = viewModel.visibleTransactions;
     final hasInitialError =
         !viewModel.hasLoaded && viewModel.errorMessage != null;
@@ -59,7 +62,11 @@ class _TransactionListPageState extends State<TransactionListPage> {
                         children: <Widget>[
                           _buildPeriodRow(context, viewModel),
                           const SizedBox(height: 12),
-                          _buildFilterPanel(context, viewModel),
+                          _buildFilterPanel(
+                            context,
+                            viewModel,
+                            categoryViewModel,
+                          ),
                         ],
                       ),
                     ),
@@ -161,7 +168,15 @@ class _TransactionListPageState extends State<TransactionListPage> {
   Widget _buildFilterPanel(
     BuildContext context,
     TransactionViewModel viewModel,
+    CategoryViewModel categoryViewModel,
   ) {
+    final categoryValue =
+        categoryViewModel.categories.any(
+          (category) => category.id == viewModel.categoryFilterId,
+        )
+        ? viewModel.categoryFilterId!
+        : 0;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -169,29 +184,87 @@ class _TransactionListPageState extends State<TransactionListPage> {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
-      child: TextField(
-        controller: _searchController,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Cari keterangan transaksi',
-          prefixIcon: const Icon(Icons.search),
-          isDense: true,
-          suffixIcon: _searchController.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Hapus pencarian',
-                  onPressed: () {
-                    _searchController.clear();
-                    viewModel.setSearchQuery('');
-                    setState(() {});
-                  },
-                  icon: const Icon(Icons.close, size: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          TextField(
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Cari keterangan transaksi',
+              prefixIcon: const Icon(Icons.search),
+              isDense: true,
+              suffixIcon: _searchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Hapus pencarian',
+                      onPressed: () {
+                        _searchController.clear();
+                        viewModel.setSearchQuery('');
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+            ),
+            onChanged: (value) {
+              viewModel.setSearchQuery(value);
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: <Widget>[
+              ChoiceChip(
+                label: const Text('Semua'),
+                selected: viewModel.typeFilter == null,
+                showCheckmark: false,
+                onSelected: (_) => viewModel.setTypeFilter(null),
+              ),
+              ChoiceChip(
+                label: const Text('Pemasukan'),
+                selected: viewModel.typeFilter == TransactionType.income,
+                showCheckmark: false,
+                onSelected: (_) =>
+                    viewModel.setTypeFilter(TransactionType.income),
+              ),
+              ChoiceChip(
+                label: const Text('Pengeluaran'),
+                selected: viewModel.typeFilter == TransactionType.expense,
+                showCheckmark: false,
+                onSelected: (_) =>
+                    viewModel.setTypeFilter(TransactionType.expense),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<int>(
+            initialValue: categoryValue,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Kategori',
+              isDense: true,
+            ),
+            items: <DropdownMenuItem<int>>[
+              const DropdownMenuItem<int>(
+                value: 0,
+                child: Text('Semua kategori'),
+              ),
+              ...categoryViewModel.categories.map(
+                (category) => DropdownMenuItem<int>(
+                  value: category.id,
+                  child: Text(category.name),
                 ),
-        ),
-        onChanged: (value) {
-          viewModel.setSearchQuery(value);
-          setState(() {});
-        },
+              ),
+            ],
+            onChanged: (value) {
+              viewModel.setCategoryFilter(
+                value == null || value == 0 ? null : value,
+              );
+            },
+          ),
+        ],
       ),
     );
   }
