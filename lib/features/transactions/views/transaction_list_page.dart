@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/date_formatter.dart';
+import '../../../shared/widgets/empty_state.dart';
+import '../../../shared/widgets/error_state.dart';
+import '../../../shared/widgets/loading_state.dart';
+import '../../../shared/widgets/month_selector.dart';
+import '../../../shared/widgets/transaction_tile.dart';
+import '../models/transaction.dart';
+import '../viewmodels/transaction_view_model.dart';
+import 'transaction_form_page.dart';
+
+class TransactionListPage extends StatefulWidget {
+  const TransactionListPage({super.key});
+
+  @override
+  State<TransactionListPage> createState() => _TransactionListPageState();
+}
+
+class _TransactionListPageState extends State<TransactionListPage> {
+  @override
+  Widget build(BuildContext context) {
+    final viewModel = context.watch<TransactionViewModel>();
+    final visibleTransactions = viewModel.visibleTransactions;
+    final hasInitialError =
+        !viewModel.hasLoaded && viewModel.errorMessage != null;
+    final showInitialLoading =
+        !viewModel.hasLoaded && viewModel.errorMessage == null;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Daftar Transaksi')),
+      body: showInitialLoading
+          ? const LoadingState(message: 'Memuat transaksi...')
+          : hasInitialError
+          ? ErrorState(
+              message: viewModel.errorMessage!,
+              onRetry: () => viewModel.refresh(),
+            )
+          : RefreshIndicator(
+              onRefresh: () => viewModel.refresh(),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: <Widget>[
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+                    sliver: SliverToBoxAdapter(
+                      child: _buildPeriodRow(context, viewModel),
+                    ),
+                  ),
+                  if (viewModel.isLoading)
+                    const SliverPadding(
+                      padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: LinearProgressIndicator(minHeight: 3),
+                      ),
+                    ),
+                  if (viewModel.errorMessage != null)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: InlineErrorBanner(
+                          message: viewModel.errorMessage!,
+                          onRetry: () => viewModel.refresh(),
+                        ),
+                      ),
+                    ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        '${viewModel.monthTransactions.length} transaksi pada '
+                        '${DateFormatter.formatMonthYear(viewModel.selectedMonth)}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (viewModel.monthTransactions.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                        child: EmptyState(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'Belum ada transaksi',
+                          message:
+                              'Belum ada transaksi pada bulan ini. '
+                              'Tambahkan transaksi pertama untuk mulai '
+                              'mencatat keuanganmu.',
+                          actionLabel: 'Tambah Transaksi',
+                          onAction: () => _openForm(context),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 120),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final transaction = visibleTransactions[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: TransactionTile(
+                              transaction: transaction,
+                              onEdit: () =>
+                                  _openForm(context, transaction: transaction),
+                            ),
+                          );
+                        }, childCount: visibleTransactions.length),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openForm(context),
+        icon: const Icon(Icons.add),
+        label: const Text('Tambah'),
+      ),
+    );
+  }
+
+  Widget _buildPeriodRow(BuildContext context, TransactionViewModel viewModel) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            'Periode transaksi',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(width: 10),
+        MonthSelector(
+          selectedMonth: viewModel.selectedMonth,
+          onChanged: viewModel.loadMonth,
+        ),
+      ],
+    );
+  }
+
+  void _openForm(BuildContext context, {MoneyTransaction? transaction}) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => TransactionFormPage(transaction: transaction),
+      ),
+    );
+  }
+}
