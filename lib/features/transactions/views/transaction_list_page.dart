@@ -20,6 +20,14 @@ class TransactionListPage extends StatefulWidget {
 }
 
 class _TransactionListPageState extends State<TransactionListPage> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<TransactionViewModel>();
@@ -46,7 +54,14 @@ class _TransactionListPageState extends State<TransactionListPage> {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
                     sliver: SliverToBoxAdapter(
-                      child: _buildPeriodRow(context, viewModel),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _buildPeriodRow(context, viewModel),
+                          const SizedBox(height: 12),
+                          _buildFilterPanel(context, viewModel),
+                        ],
+                      ),
                     ),
                   ),
                   if (viewModel.isLoading)
@@ -140,6 +155,44 @@ class _TransactionListPageState extends State<TransactionListPage> {
           onChanged: viewModel.loadMonth,
         ),
       ],
+    );
+  }
+
+  Widget _buildFilterPanel(
+    BuildContext context,
+    TransactionViewModel viewModel,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: TextField(
+        controller: _searchController,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: 'Cari keterangan transaksi',
+          prefixIcon: const Icon(Icons.search),
+          isDense: true,
+          suffixIcon: _searchController.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Hapus pencarian',
+                  onPressed: () {
+                    _searchController.clear();
+                    viewModel.setSearchQuery('');
+                    setState(() {});
+                  },
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+        ),
+        onChanged: (value) {
+          viewModel.setSearchQuery(value);
+          setState(() {});
+        },
+      ),
     );
   }
 
