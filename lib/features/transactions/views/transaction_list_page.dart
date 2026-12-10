@@ -92,8 +92,7 @@ class _TransactionListPageState extends State<TransactionListPage> {
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
                     sliver: SliverToBoxAdapter(
                       child: Text(
-                        '${viewModel.monthTransactions.length} transaksi pada '
-                        '${DateFormatter.formatMonthYear(viewModel.selectedMonth)}',
+                        _buildResultCount(viewModel, visibleTransactions),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w600,
@@ -115,6 +114,22 @@ class _TransactionListPageState extends State<TransactionListPage> {
                               'mencatat keuanganmu.',
                           actionLabel: 'Tambah Transaksi',
                           onAction: () => _openForm(context),
+                        ),
+                      ),
+                    )
+                  else if (visibleTransactions.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                        child: EmptyState(
+                          icon: Icons.search_off_outlined,
+                          title: 'Tidak ada hasil',
+                          message:
+                              'Tidak ada transaksi yang cocok dengan pencarian '
+                              'atau filter yang aktif.',
+                          actionLabel: 'Hapus filter',
+                          onAction: () => _clearFilters(viewModel),
                         ),
                       ),
                     )
@@ -264,9 +279,39 @@ class _TransactionListPageState extends State<TransactionListPage> {
               );
             },
           ),
+          if (viewModel.hasActiveFilters) ...<Widget>[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => _clearFilters(viewModel),
+                icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                label: const Text('Hapus filter'),
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  String _buildResultCount(
+    TransactionViewModel viewModel,
+    List<MoneyTransaction> visibleTransactions,
+  ) {
+    final total = viewModel.monthTransactions.length;
+    if (viewModel.hasActiveFilters) {
+      return 'Menampilkan ${visibleTransactions.length} dari $total transaksi '
+          'pada ${DateFormatter.formatMonthYear(viewModel.selectedMonth)}';
+    }
+    return '$total transaksi pada '
+        '${DateFormatter.formatMonthYear(viewModel.selectedMonth)}';
+  }
+
+  void _clearFilters(TransactionViewModel viewModel) {
+    _searchController.clear();
+    viewModel.clearFilters();
+    setState(() {});
   }
 
   void _openForm(BuildContext context, {MoneyTransaction? transaction}) {
