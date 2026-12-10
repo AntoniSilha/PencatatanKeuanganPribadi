@@ -1,7 +1,8 @@
-import 'package:duitin/core/database/app_database.dart';
-import 'package:duitin/core/models/transaction_type.dart';
-import 'package:duitin/features/categories/repositories/category_repository.dart';
-import 'package:duitin/features/categories/viewmodels/category_view_model.dart';
+﻿import 'package:uas_flutter/core/database/app_database.dart';
+import 'package:uas_flutter/core/errors/app_exception.dart';
+import 'package:uas_flutter/core/models/transaction_type.dart';
+import 'package:uas_flutter/features/categories/repositories/category_repository.dart';
+import 'package:uas_flutter/features/categories/viewmodels/category_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
