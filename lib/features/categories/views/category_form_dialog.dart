@@ -1,352 +1,166 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/models/transaction_type.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../shared/widgets/app_snackbar.dart';
-import '../../../shared/widgets/confirmation_dialog.dart';
-import '../../../shared/widgets/empty_state.dart';
-import '../../../shared/widgets/error_state.dart';
-import '../../../shared/widgets/loading_state.dart';
-import '../../transactions/viewmodels/transaction_view_model.dart';
 import '../models/category.dart';
-import '../viewmodels/category_view_model.dart';
-import 'category_form_dialog.dart';
+import '../validators/category_validator.dart';
 
-class CategoryPage extends StatefulWidget {
-  const CategoryPage({super.key});
+class CategoryFormData {
+  const CategoryFormData({required this.name, required this.type});
 
-  @override
-  State<CategoryPage> createState() => _CategoryPageState();
+  final String name;
+  final TransactionType type;
 }
 
-class _CategoryPageState extends State<CategoryPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+Future<CategoryFormData?> showCategoryFormDialog(
+  BuildContext context, {
+  required TransactionType initialType,
+  Category? category,
+}) {
+  return showDialog<CategoryFormData>(
+    context: context,
+    builder: (dialogContext) {
+      return CategoryFormDialog(initialType: initialType, category: category);
+    },
+  );
+}
+
+class CategoryFormDialog extends StatefulWidget {
+  const CategoryFormDialog({
+    super.key,
+    required this.initialType,
+    this.category,
+  });
+
+  final TransactionType initialType;
+  final Category? category;
+
+  @override
+  State<CategoryFormDialog> createState() => _CategoryFormDialogState();
+}
+
+class _CategoryFormDialogState extends State<CategoryFormDialog> {
+  late final TextEditingController _nameController;
+  late TransactionType _type;
+  String? _nameError;
+
+  bool get _isEditing => widget.category != null;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _nameController = TextEditingController(text: widget.category?.name ?? '');
+    _type = widget.category?.type ?? widget.initialType;
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final viewModel = context.watch<CategoryViewModel>();
-    final hasInitialError =
-        !viewModel.hasLoaded && viewModel.errorMessage != null;
-    final showInitialLoading =
-        !viewModel.hasLoaded && viewModel.errorMessage == null;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kelola Kategori'),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: AppColors.balance,
-          unselectedLabelColor: AppColors.textSecondary,
-          indicatorColor: AppColors.balance,
-          tabs: const <Widget>[
-            Tab(text: 'Pemasukan'),
-            Tab(text: 'Pengeluaran'),
-          ],
-        ),
-      ),
-      body: showInitialLoading
-          ? const LoadingState(message: 'Memuat kategori...')
-          : hasInitialError
-          ? ErrorState(
-              message: viewModel.errorMessage!,
-              onRetry: viewModel.load,
-            )
-          : Column(
-              children: <Widget>[
-                if (viewModel.isLoading)
-                  const LinearProgressIndicator(minHeight: 3),
-                if (viewModel.errorMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                    child: InlineErrorBanner(
-                      message: viewModel.errorMessage!,
-                      onRetry: viewModel.load,
-                    ),
+    return AlertDialog(
+      title: Text(_isEditing ? 'Ubah Kategori' : 'Tambah Kategori'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              TextField(
+                controller: _nameController,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Nama kategori',
+                  hintText: 'Contoh: Makanan',
+                  errorText: _nameError,
+                ),
+                onChanged: (_) {
+                  if (_nameError != null) {
+                    setState(() => _nameError = null);
+                  }
+                },
+                onSubmitted: (_) => _submit(),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Jenis kategori',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (_isEditing)
+                InputDecorator(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.category_outlined),
                   ),
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
+                  child: Row(
                     children: <Widget>[
-                      _buildCategoryList(
-                        context,
-                        viewModel,
-                        TransactionType.income,
+                      Expanded(
+                        child: Text(
+                          _type.label,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      _buildCategoryList(
-                        context,
-                        viewModel,
-                        TransactionType.expense,
+                      const Icon(
+                        Icons.lock_outline,
+                        size: 16,
+                        color: AppColors.textSecondary,
                       ),
                     ],
                   ),
+                )
+              else
+                SegmentedButton<TransactionType>(
+                  segments: TransactionType.values
+                      .map((type) {
+                        return ButtonSegment<TransactionType>(
+                          value: type,
+                          label: Text(type.label),
+                        );
+                      })
+                      .toList(growable: false),
+                  selected: <TransactionType>{_type},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (selection) {
+                    setState(() {
+                      _type = selection.first;
+                    });
+                  },
                 ),
-              ],
-            ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _addCategory(
-          _tabController.index == 0
-              ? TransactionType.income
-              : TransactionType.expense,
-        ),
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah Kategori'),
-      ),
-    );
-  }
-
-  Widget _buildCategoryList(
-    BuildContext context,
-    CategoryViewModel viewModel,
-    TransactionType type,
-  ) {
-    final categories = type == TransactionType.income
-        ? viewModel.incomeCategories
-        : viewModel.expenseCategories;
-
-    if (categories.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 120),
-        children: <Widget>[
-          EmptyState(
-            icon: type == TransactionType.income
-                ? Icons.south_west_rounded
-                : Icons.north_east_rounded,
-            title: 'Belum ada kategori ${type.label.toLowerCase()}',
-            message:
-                'Tambahkan kategori ${type.label.toLowerCase()} agar dapat '
-                'digunakan saat mencatat transaksi.',
-            actionLabel: 'Tambah Kategori',
-            onAction: () => _addCategory(type),
-          ),
-        ],
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
-      itemCount: categories.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final category = categories[index];
-        return _CategoryTile(
-          category: category,
-          onEdit: () => _editCategory(category),
-          onDelete: () => _deleteCategory(category),
-        );
-      },
-    );
-  }
-
-  Future<void> _addCategory(TransactionType defaultType) async {
-    final result = await showCategoryFormDialog(
-      context,
-      initialType: defaultType,
-    );
-    if (result == null || !mounted) {
-      return;
-    }
-
-    final viewModel = context.read<CategoryViewModel>();
-    final success = await viewModel.createCategory(
-      name: result.name,
-      type: result.type,
-    );
-    if (!mounted) {
-      return;
-    }
-
-    showAppSnackBar(
-      context,
-      success
-          ? (viewModel.successMessage ?? 'Kategori berhasil ditambahkan.')
-          : (viewModel.errorMessage ?? 'Kategori gagal ditambahkan.'),
-      isError: !success,
-    );
-  }
-
-  Future<void> _editCategory(Category category) async {
-    final result = await showCategoryFormDialog(
-      context,
-      initialType: category.type,
-      category: category,
-    );
-    if (result == null || !mounted) {
-      return;
-    }
-
-    final categoryViewModel = context.read<CategoryViewModel>();
-    final transactionViewModel = context.read<TransactionViewModel>();
-    final success = await categoryViewModel.updateCategory(
-      id: category.id,
-      name: result.name,
-    );
-    if (!mounted) {
-      return;
-    }
-
-    if (success) {
-      unawaited(transactionViewModel.refresh(showLoading: false));
-    }
-
-    showAppSnackBar(
-      context,
-      success
-          ? (categoryViewModel.successMessage ?? 'Kategori diperbarui.')
-          : (categoryViewModel.errorMessage ?? 'Kategori gagal diperbarui.'),
-      isError: !success,
-    );
-  }
-
-  Future<void> _deleteCategory(Category category) async {
-    final confirmed = await showConfirmationDialog(
-      context,
-      title: 'Hapus kategori?',
-      message: 'Kategori "${category.name}" akan dihapus permanen.',
-    );
-    if (!confirmed || !mounted) {
-      return;
-    }
-
-    final categoryViewModel = context.read<CategoryViewModel>();
-    final transactionViewModel = context.read<TransactionViewModel>();
-    final success = await categoryViewModel.deleteCategory(category.id);
-    if (!mounted) {
-      return;
-    }
-
-    if (success) {
-      transactionViewModel.handleCategoryDeleted(category.id);
-    }
-
-    showAppSnackBar(
-      context,
-      success
-          ? (categoryViewModel.successMessage ?? 'Kategori dihapus.')
-          : (categoryViewModel.errorMessage ?? 'Kategori gagal dihapus.'),
-      isError: !success,
-    );
-  }
-}
-
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.category,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  final Category category;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final isIncome = category.type == TransactionType.income;
-    final accent = isIncome ? AppColors.income : AppColors.expense;
-    final soft = isIncome ? AppColors.incomeSoft : AppColors.expenseSoft;
-
-    return Material(
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: soft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  isIncome
-                      ? Icons.south_west_rounded
-                      : Icons.north_east_rounded,
-                  color: accent,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  category.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Aksi kategori',
-                icon: const Icon(
-                  Icons.more_vert,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
-                onSelected: (value) {
-                  if (value == 'edit') {
-                    onEdit();
-                  } else if (value == 'delete') {
-                    onDelete();
-                  }
-                },
-                itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'edit',
-                    child: Row(
-                      children: <Widget>[
-                        Icon(Icons.edit_outlined, size: 18),
-                        SizedBox(width: 8),
-                        Text('Ubah nama'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    value: 'delete',
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: AppColors.expense,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Hapus',
-                          style: TextStyle(color: AppColors.expense),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
       ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+          onPressed: _submit,
+          child: const Text('Simpan'),
+        ),
+      ],
     );
+  }
+
+  void _submit() {
+    final error = CategoryValidator.validateName(_nameController.text);
+    if (error != null) {
+      setState(() => _nameError = error);
+      return;
+    }
+
+    Navigator.of(context)
+        .pop(CategoryFormData(name: _nameController.text.trim(), type: _type));
   }
 }
