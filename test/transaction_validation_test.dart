@@ -1,4 +1,4 @@
-import 'package:uas_flutter/features/transactions/validators/transaction_validator.dart';
+import 'package:duitin/features/transactions/validators/transaction_validator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
