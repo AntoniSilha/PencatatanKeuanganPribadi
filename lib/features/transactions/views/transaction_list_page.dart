@@ -12,6 +12,7 @@ import '../../../shared/widgets/transaction_tile.dart';
 import '../../categories/viewmodels/category_view_model.dart';
 import '../models/transaction.dart';
 import '../viewmodels/transaction_view_model.dart';
+import 'transaction_actions.dart';
 import 'transaction_form_page.dart';
 
 class TransactionListPage extends StatefulWidget {
@@ -145,6 +146,10 @@ class _TransactionListPageState extends State<TransactionListPage> {
                               transaction: transaction,
                               onEdit: () =>
                                   _openForm(context, transaction: transaction),
+                              onDelete: () => confirmAndDeleteTransaction(
+                                context,
+                                transaction,
+                              ),
                             ),
                           );
                         }, childCount: visibleTransactions.length),
