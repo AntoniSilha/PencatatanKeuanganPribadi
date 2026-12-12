@@ -23,20 +23,26 @@ void main() {
       factory: databaseFactoryFfi,
       databasePath: ':memory:',
     );
+
     await database.database;
+
     final categoryRepository = CategoryRepository(database);
+
     final transactionRepository = TransactionRepository(
       database,
       categoryRepository,
     );
+
     final income = await categoryRepository.create(
       name: 'Gaji Widget',
       type: TransactionType.income,
     );
+
     final expense = await categoryRepository.create(
       name: 'Makan Widget',
       type: TransactionType.expense,
     );
+
     await transactionRepository.create(
       categoryId: income.id,
       type: TransactionType.income,
@@ -44,6 +50,7 @@ void main() {
       description: 'Gaji Mei',
       transactionDate: DateTime(2026, 5, 1),
     );
+
     await transactionRepository.create(
       categoryId: expense.id,
       type: TransactionType.expense,
@@ -51,10 +58,12 @@ void main() {
       description: 'Makan malam',
       transactionDate: DateTime(2026, 5, 2),
     );
+
     viewModel = TransactionViewModel(
       transactionRepository,
       initialMonth: DateTime(2026, 5),
     );
+
     await viewModel.loadMonth(DateTime(2026, 5));
   });
 
@@ -81,16 +90,19 @@ void main() {
         ),
       ),
     );
+
     await tester.pumpAndSettle();
 
     expect(find.text('Gaji Mei'), findsOneWidget);
     expect(find.text('Makan malam'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'makan');
+
     await tester.pumpAndSettle();
 
     expect(find.text('Makan malam'), findsOneWidget);
     expect(find.text('Gaji Mei'), findsNothing);
+
     expect(viewModel.summary.totalIncome, 500000);
     expect(viewModel.summary.totalExpense, 40000);
   });
@@ -119,15 +131,30 @@ void main() {
         ),
       ),
     );
-
     await tester.tap(find.text('Hapus uji'));
     await tester.pumpAndSettle();
+
     expect(find.text('Hapus transaksi?'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(viewModel.monthTransactions, hasLength(1));
+    // Tunggu bertahap sampai operasi delete + reload SQLite benar-benar selesai
+    for (var i = 0; i < 10 && viewModel.monthTransactions.length > 1; i++) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+    }
+
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(
+      viewModel.monthTransactions,
+      hasLength(1),
+      reason: 'Error ViewModel: ${viewModel.errorMessage}',
+    );
     expect(
       viewModel.monthTransactions.any((item) => item.id == transaction.id),
       isFalse,
